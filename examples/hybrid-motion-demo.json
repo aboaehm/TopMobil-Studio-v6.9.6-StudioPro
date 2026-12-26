@@ -1,0 +1,120 @@
+{
+  "version": 2,
+  "name": "Studio Pro Hybrid Motion Demo",
+  "format": "16:9",
+  "width": 960,
+  "height": 540,
+  "duration": 10,
+  "bg": {
+    "type": "gradient",
+    "c1": "#06182d",
+    "c2": "#087fbd",
+    "accent": "#26b5dc",
+    "intensity": 0.75,
+    "angle": 135,
+    "animate": true
+  },
+  "elements": [
+    {
+      "id": "demo-title",
+      "type": "text",
+      "name": "Hybrid title",
+      "text": "HYBRID 2D / 3D",
+      "x": 90,
+      "y": 55,
+      "w": 780,
+      "h": 90,
+      "fontSize": 58,
+      "fontWeight": "800",
+      "color": "#ffffff",
+      "align": "center",
+      "direction": "ltr",
+      "start": 0,
+      "duration": 10,
+      "motion": {
+        "in": {"type": "rise", "duration": 1, "easing": "backOut"},
+        "out": {"type": "fade", "duration": 0.8, "easing": "easeIn"}
+      },
+      "kf": [
+        {"t": 4, "dx": 0, "dy": -8, "scale": 1.06, "rot": 0, "opacity": 1, "sx": 1, "ease": "easeInOut"},
+        {"t": 8, "dx": 0, "dy": 0, "scale": 1, "rot": 0, "opacity": 0.92, "sx": 1, "ease": "easeOut"}
+      ]
+    },
+    {
+      "id": "demo-orbit",
+      "type": "fx",
+      "name": "Orbital signal",
+      "fx": "rings",
+      "x": 0,
+      "y": 0,
+      "w": 960,
+      "h": 540,
+      "color": "#26b5dc",
+      "color2": "#087fbd",
+      "intensity": 0.7,
+      "speed": 0.8,
+      "count": 32,
+      "start": 0,
+      "duration": 10
+    },
+    {
+      "id": "demo-caption",
+      "type": "text",
+      "name": "Product caption",
+      "text": "One timeline. Real depth. Precise motion.",
+      "x": 180,
+      "y": 405,
+      "w": 600,
+      "h": 52,
+      "fontSize": 26,
+      "fontWeight": "600",
+      "color": "#dff3fc",
+      "align": "center",
+      "direction": "ltr",
+      "start": 1,
+      "duration": 9,
+      "motion": {
+        "in": {"type": "fade", "duration": 1, "easing": "easeOut"},
+        "out": {"type": "fade", "duration": 0.6, "easing": "easeIn"}
+      }
+    }
+  ],
+  "assets": [],
+  "scene3d": {
+    "productionStyle": "hybrid",
+    "durationPinned": false,
+    "template": "podium",
+    "fov": 55,
+    "fovEnd": 42,
+    "bg": "#06182d",
+    "objects": [
+      {
+        "id": "demo-3d-box",
+        "name": "Floating 3D box",
+        "type": "box",
+        "x": 0,
+        "y": 0.25,
+        "z": -3,
+        "width": 1.8,
+        "height": 1.8,
+        "depth": 1.8,
+        "rx": 12,
+        "ry": 22,
+        "rz": 0,
+        "sx": 1,
+        "sy": 1,
+        "sz": 1,
+        "color": "#26b5dc",
+        "fx": "float",
+        "fxSpeed": 1
+      }
+    ],
+    "camera": {
+      "points": [
+        {"t": 0, "x": 0, "y": 2.2, "z": 8, "name": "Wide"},
+        {"t": 0.5, "x": 3.2, "y": 1.4, "z": 5, "name": "Orbit"},
+        {"t": 1, "x": 0, "y": 1.8, "z": 7, "name": "Hero"}
+      ]
+    }
+  }
+}

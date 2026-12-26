@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#092b55">
-<title>TopMobile Studio v6.9.6 — Studio Pro 3D</title>
+<title>TopMobile Studio v6.9.8 — Studio Pro 3D</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23092b55'/%3E%3Cpath d='M14 42L32 18l18 24H14z' fill='%2326b5dc'/%3E%3C/svg%3E">
 <style>
 :root{--navy:#092b55;--blue:#087fbd;--cyan:#26b5dc;--ice:#eaf6fc;--line:#d7e6ef;--ink:#102c49;--muted:#6b8296;--bg:#eef4f8;--panel:#fff;--danger:#c04545}
 *{box-sizing:border-box}
@@ -186,7 +187,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </head>
 <body>
 <header class="top">
-  <div class="brand">PrimoFi <span>Creative Studio</span> <em>v6.9.6 · Studio Pro 3D</em></div>
+  <div class="brand">PrimoFi <span>Creative Studio</span> <em>v6.9.8 · Studio Pro 3D</em></div>
   <div class="top-actions">
     <button onclick="Project.newProject()">مشروع جديد</button>
     <button onclick="Project.saveJSON()">حفظ JSON</button>
@@ -2798,6 +2799,7 @@ const Exporter={
       '<label class="field" style="flex:1">دقة الصور<select id="expScale"><option value="2" selected>2x (موصى به)</option><option value="1">1x</option><option value="3">3x</option><option value="4">4x (حتى 4K+ حسب المقاس)</option></select></label>'+
       '<label class="field" style="flex:1">دقة الفيديو<select id="expVScale"><option value="2" selected>2x</option><option value="1">1x</option><option value="3">3x</option><option value="4">4x (4K+)</option></select></label>'+
       '</div>'+
+      '<div class="row" style="margin-top:8px"><button id="expCancel" class="danger" onclick="PFProduction.cancelExport()">إلغاء تصدير الفيديو الجاري</button></div>'+
       '<div class="muted" id="expStatus">جاهز. تصدير الفيديو يستغرق زمن المشروع الفعلي ('+State.project.duration+' ثانية).</div>'+
       '</div></div>';
   },
@@ -2958,22 +2960,40 @@ const Exporter={
       c.width=Math.max(2,Math.round(p.width*scale));c.height=Math.max(2,Math.round(p.height*scale));
       const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
       const stream=c.captureStream(30);
+      ctx.setTransform(scale,0,0,scale,0,0);
+      Scene.draw(ctx,p,0,{});
       const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(60e6,Math.round(12e6*scale*scale/4))});
       const chunks=[];
       rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
       const stopped=new Promise(res=>{rec.onstop=res;});
       rec.start();
+      try{
+        const track=stream.getVideoTracks()[0];
+        if(track&&typeof track.requestFrame==='function')track.requestFrame();
+      }catch(e){}
+      await new Promise(r=>setTimeout(r,120));
       const t0=performance.now();
-      await new Promise(resolve=>{
-        const loop=()=>{
-          const t=(performance.now()-t0)/1000;
-          if(t>=p.duration){resolve();return;}
-          ctx.setTransform(scale,0,0,scale,0,0);
-          Scene.draw(ctx,p,t,{});
-          requestAnimationFrame(loop);
-        };
-        loop();
-      });
+      const fps=30;
+      const frameCount=Math.max(1,Math.ceil(p.duration*fps));
+      for(let frame=0;frame<frameCount;frame++){
+        if(window.PFProduction&&PFProduction.cancelExportRequested)break;
+        const t=Math.min(p.duration,frame/fps);
+        ctx.setTransform(scale,0,0,scale,0,0);
+        Scene.draw(ctx,p,t,{});
+        try{
+          const track=stream.getVideoTracks()[0];
+          if(track&&typeof track.requestFrame==='function')track.requestFrame();
+        }catch(e){}
+        await new Promise(r=>setTimeout(r,1000/fps));
+      }
+      if(window.PFProduction&&PFProduction.cancelExportRequested){
+        PFProduction.cancelExportRequested=false;
+        rec.stop();
+        await stopped;
+        stream.getTracks().forEach(track=>track.stop());
+        this.status('تم إلغاء تصدير الفيديو.');
+        return;
+      }
       ctx.setTransform(scale,0,0,scale,0,0);
       Scene.draw(ctx,p,p.duration,{});
       await new Promise(r=>setTimeout(r,180));
@@ -3225,7 +3245,7 @@ function init(){
   /* timeline duration */
   const td=$('#tlDuration');
   if(td)td.addEventListener('change',e=>{
-    const v=clamp(+e.target.value||5,1,30);
+    const v=clamp(+e.target.value||5,1,300);
     History.snap(true);
     State.project.duration=v;
     State.project.elements.forEach(el=>{
@@ -9081,6 +9101,8 @@ function normalizeScene(s){
   var d=presetChristmas();
   var out=Object.assign({},d,s);
   out.template=PRESETS[s.template]?s.template:'christmas';
+  out.productionStyle=['standard','exploded','holographic','hybrid','isometric'].indexOf(s.productionStyle)>=0?s.productionStyle:'standard';
+  out.hideBuiltInProduct=s.hideBuiltInProduct===true;
   out.fov=clamp(+s.fov||d.fov,30,100);out.fovEnd=clamp(+s.fovEnd||d.fovEnd,25,90);
   out.bg=/^#[0-9a-f]{6}$/i.test(String(s.bg||''))?s.bg:d.bg;
   out.snowCount=clamp(Math.round(+s.snowCount||0),0,4000);
@@ -9378,7 +9400,7 @@ var PF68={
           {k:'bottom',rx:Math.PI/2,ry:0,x:0,y:-bh2/2,z:0},
           {k:'front',rx:0,ry:0,x:0,y:0,z:bd2/2},
           {k:'back',rx:0,ry:Math.PI,x:0,y:0,z:-bd2/2}];
-        var boxGroup=new T.Group();boxGroup.position.y=bh2/2;g.add(boxGroup);
+        var boxGroup=new T.Group();boxGroup.position.y=bh2/2;boxGroup.userData.pf69ImageBox=true;boxGroup.userData.pf69Object=o;g.add(boxGroup);
         var baseCol=new T.Color(o.color||'#26b5dc');
         faceDefs.forEach(function(fd){
           var src=(o.faces&&o.faces[fd.k])||o.imgSrc||'';
@@ -9679,6 +9701,7 @@ var PF68={
       new T.MeshStandardMaterial({map:tex,roughness:0.45,metalness:0.05}));
     face.position.set(0,body.position.y,0.085);prodGroup.add(face);
     prodGroup.position.set(prodPos.x,0,prodPos.z);
+    prodGroup.visible=s.hideBuiltInProduct!==true;
     scene.add(prodGroup);registerEditable('builtin:product','القاعدة الذهبية والمنتج',prodGroup);
     anim.product=prodGroup;
     anim.productCenter=new T.Vector3(prodPos.x,0.2+ph/2+s.productLift,prodPos.z);
@@ -9865,10 +9888,26 @@ var PF68={
           rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
           var stopped=new Promise(function(res){rec.onstop=res;});
           done('جارٍ تسجيل فيديو 3D ('+p.duration+' ثانية) — لا تغلق النافذة...');
+          renderer.render(mainScene,cam);
+          try{
+            var initialTrack=stream.getVideoTracks()[0];
+            if(initialTrack&&typeof initialTrack.requestFrame==='function')initialTrack.requestFrame();
+          }catch(e){}
           rec.start();
           var t0=performance.now();
           function frame(){
             var t=(performance.now()-t0)/1000;
+            if(window.PFProduction&&PFProduction.cancelExportRequested){
+              PFProduction.cancelExportRequested=false;
+              try{rec.stop();}catch(e){}
+              stopped.then(function(){
+                try{stream.getTracks().forEach(function(track){track.stop();});}catch(e){}
+                try{renderer.forceContextLoss();}catch(e){}
+                self.scene=mainScene;self.camera=mainCam;self.resize();
+                done('تم إلغاء تصدير 3D.');
+              });
+              return;
+            }
             if(t>=p.duration){
               self.camera=cam;self.renderAt(p.duration);self.camera=mainCam;
               renderer.render(mainScene,cam);
@@ -9887,7 +9926,11 @@ var PF68={
             }
             self.camera=cam;self.renderAt(t);self.camera=mainCam;
             renderer.render(mainScene,cam);
-            requestAnimationFrame(frame);
+            try{
+              var frameTrack=stream.getVideoTracks()[0];
+              if(frameTrack&&typeof frameTrack.requestFrame==='function')frameTrack.requestFrame();
+            }catch(e){}
+            setTimeout(frame,33);
           }
           frame();
         });
@@ -10926,6 +10969,9 @@ window.PF694=(function(){
 add.addEventListener('click',function(){addObject($('#pf69-type').value);});
   var impB=$('#pf69-import-model'),impF=$('#pf69-model-file');if(impB&&impF){impB.addEventListener('click',function(){impF.click();});impF.addEventListener('change',function(){var f=impF.files&&impF.files[0];if(f)PF694.importModelFile(f,null);impF.value='';});}
  var from=$('#pf69-from2d');if(from)from.addEventListener('click',addFrom2D);
+ window.PF69AddFrom2D=addFrom2D;
+ window.PF69ProductCommit=commitScene;
+ window.PF69ProductSelect=function(id){selectedId=id;listHTML();inspectorHTML();};
  var dup=$('#pf69-duplicate');if(dup)dup.addEventListener('click',duplicateSelected);
  var del=$('#pf69-delete');if(del)del.addEventListener('click',deleteSelected);
  var gp=$('#pf69-ai-prompt');if(gp)gp.addEventListener('click',promptText);
@@ -11875,6 +11921,485 @@ console.info('[PF696] SVG/shapes smart engine ready (non-destructive).');
     _cache:cache
   };
   console.info('[PF697] Live SVG adapter ready (non-destructive).');
+})();
+</script>
+
+<script id="pf-production-v1">
+(function(){
+  'use strict';
+  const SUPPORTED_TYPES=['text','shape','image','fx','projectElement','imagePlane','imageBox','model3d','box','sphere','cylinder','cone','torus','plane','text3d','spinVideo','tree','gift','lamp'];
+  function isHex(v){return /^#[0-9a-f]{6}$/i.test(String(v||''));}
+  function validateProject(raw){
+    const report={valid:true,errors:[],warnings:[],unsupported:[],timing:[],summary:''};
+    if(!raw||typeof raw!=='object'){
+      report.valid=false;report.errors.push('الجذر يجب أن يكون كائن JSON.');
+      return report;
+    }
+    const duration=+raw.duration;
+    if(!isFinite(duration)||duration<1||duration>300)report.errors.push('duration يجب أن يكون بين 1 و300 ثانية.');
+    if(!isFinite(+raw.width)||+raw.width<2)report.errors.push('width غير صالح.');
+    if(!isFinite(+raw.height)||+raw.height<2)report.errors.push('height غير صالح.');
+    const elements=Array.isArray(raw.elements)?raw.elements:(Array.isArray(raw.project&&raw.project.elements)?raw.project.elements:null);
+    if(!elements)report.errors.push('لا توجد مصفوفة elements أو project.elements.');
+    if(elements){
+      elements.forEach((e,i)=>{
+        if(!e||typeof e!=='object'){report.errors.push('elements['+i+'] ليس كائنًا.');return;}
+        if(!SUPPORTED_TYPES.includes(e.type))report.unsupported.push('elements['+i+'].type: '+String(e.type||'(مفقود)'));
+        if(e.type==='image'){
+          if(e.src&&!/^data:image\/|^blob:/i.test(String(e.src)))report.warnings.push('الصورة elements['+i+'] ليست data URL أو blob ولن تُرسم إلا بعد توفير الأصل.');
+        }
+        if(e.start!=null&&(!isFinite(+e.start)||+e.start<0))report.timing.push('elements['+i+'].start خارج النطاق.');
+        if(e.duration!=null&&(!isFinite(+e.duration)||+e.duration<0.2))report.timing.push('elements['+i+'].duration يجب أن يكون 0.2 ثانية أو أكثر.');
+        if(isFinite(duration)&&isFinite(+e.start)&&isFinite(+e.duration)&&+e.start+Math.max(.2,+e.duration)>duration+.001)
+          report.timing.push('elements['+i+'] يتجاوز نهاية المشروع وسيتم تقويمه عند الاستيراد.');
+        if(e.color!=null&&!isHex(e.color))report.warnings.push('elements['+i+'].color ليس لون hex مكونًا من ستة خانات.');
+        if(Array.isArray(e.kf)){
+          e.kf.forEach((k,j)=>{
+            if(k&&isFinite(duration)&&(!isFinite(+k.t)||+k.t<0||+k.t>duration))report.timing.push('elements['+i+'].kf['+j+'].t خارج المدة.');
+          });
+        }
+      });
+    }
+    if(raw.scene3d){
+      if(!Array.isArray(raw.scene3d.objects))report.warnings.push('scene3d.objects غير موجودة أو ليست مصفوفة.');
+      if(raw.scene3d.camera&&raw.scene3d.camera.points&&!Array.isArray(raw.scene3d.camera.points))
+        report.warnings.push('camera.points يجب أن تكون مصفوفة.');
+    }
+    report.valid=report.errors.length===0;
+    report.summary=(report.valid?'المشروع صالح للتدقيق.':'المشروع يحتوي أخطاء تمنع الاستيراد الآمن.')+
+      ' '+report.errors.length+' خطأ، '+report.warnings.length+' تحذير، '+report.timing.length+' مشكلة زمنية.';
+    return report;
+  }
+  function diagnosticText(report){
+    const all=[].concat(report.errors.map(x=>'خطأ: '+x),report.warnings.map(x=>'تحذير: '+x),report.unsupported.map(x=>'غير مدعوم: '+x),report.timing.map(x=>'زمن: '+x));
+    return all.length?all.join('\n'):report.summary;
+  }
+  function applyPatch(patch){
+    if(!patch||typeof patch!=='object')throw new Error('Patch غير صالح.');
+    const operations=Array.isArray(patch)?patch:(Array.isArray(patch.operations)?patch.operations:[]);
+    if(!operations.length)throw new Error('لا توجد عمليات ADD/UPDATE/DELETE/REPLACE/MOVE/REORDER.');
+    History.snap(true);
+    let count=0;
+    for(const opRaw of operations){
+      const op=String(opRaw.op||opRaw.operation||opRaw.type||'').toUpperCase();
+      const id=opRaw.id||opRaw.elementId;
+      if(op==='ADD'){
+        const raw=opRaw.element||opRaw.value||opRaw;
+        const el=typeof normalizeImportedEl==='function'?normalizeImportedEl(raw):null;
+        if(el){
+          if(opRaw.index!=null)State.project.elements.splice(clamp(+opRaw.index,0,State.project.elements.length),0,el);
+          else State.project.elements.push(el);
+          count++;
+        }
+      }else if(op==='DELETE'){
+        const idx=State.project.elements.findIndex(e=>e.id===id);
+        if(idx>=0){State.project.elements.splice(idx,1);count++;}
+      }else if(op==='UPDATE'){
+        const el=State.project.elements.find(e=>e.id===id);if(!el)continue;
+        const changes=opRaw.changes||opRaw.value||{};
+        Object.keys(changes).forEach(k=>setPath(el,k,changes[k]));
+        count++;
+      }else if(op==='REPLACE'){
+        const idx=State.project.elements.findIndex(e=>e.id===id);
+        if(idx<0)continue;
+        const el=typeof normalizeImportedEl==='function'?normalizeImportedEl(opRaw.element||opRaw.value||{}):null;
+        if(el){el.id=id;State.project.elements[idx]=el;count++;}
+      }else if(op==='MOVE'){
+        const el=State.project.elements.find(e=>e.id===id);if(!el)continue;
+        if(opRaw.x!=null)el.x=+opRaw.x;if(opRaw.y!=null)el.y=+opRaw.y;if(opRaw.z!=null)el.z=+opRaw.z;
+        if(opRaw.index!=null){
+          const idx=State.project.elements.indexOf(el);
+          State.project.elements.splice(idx,1);
+          State.project.elements.splice(clamp(+opRaw.index,0,State.project.elements.length),0,el);
+        }
+        count++;
+      }else if(op==='REORDER'&&Array.isArray(opRaw.ids)){
+        const map=new Map(State.project.elements.map(e=>[e.id,e]));
+        const ordered=[];
+        opRaw.ids.forEach(i=>{if(map.has(i)){ordered.push(map.get(i));map.delete(i);}});
+        State.project.elements.forEach(e=>{if(map.has(e.id))ordered.push(e);});
+        State.project.elements=ordered;count++;
+      }
+    }
+    Render.all();Autosave.schedule();
+    return count;
+  }
+  function replaceAssetSlot(slotName,src,name){
+    if(!slotName||typeof src!=='string')return 0;
+    let count=0;
+    State.project.elements.forEach(el=>{
+      if(el.aiSlot===slotName||el.slot===slotName||el.assetSlot===slotName){
+        History.snap(true);
+        el.type='image';el.src=src;el.name=name||el.name||slotName;el.imgName=name||el.imgName||slotName;
+        el.text='';count++;
+      }
+    });
+    if(count){Render.all();Autosave.schedule();toast('استُبدل الأصل في '+count+' خانة قابلة للاستبدال');}
+    return count;
+  }
+  function markTemplateSlots(){
+    if(!State.project)return;
+    let slots=0;
+    State.project.elements.forEach((el,i)=>{
+      const hay=String(el.text||el.name||el.imgName||'').toLowerCase();
+      if(el.type==='text'&&/صورة|image|place|منتج|مودم|logo|شعار/.test(hay)){
+        el.aiSlot=el.aiSlot||'templateAsset'+(++slots);el.slot=el.aiSlot;
+        if(!el.name)el.name='خانة أصل قابلة للاستبدال';
+      }
+    });
+  }
+  function patchImportFlows(){
+    if(typeof Project==='object'&&typeof Project.load==='function'&&!Project.load.__pfProduction){
+      const original=Project.load.bind(Project);
+      Project.load=function(data){
+        const report=validateProject(data&&data.project&&typeof data.project==='object'?data.project:data);
+        if(report.errors.length){
+          alert(report.summary+'\n\n'+diagnosticText(report));
+          return;
+        }
+        if(report.warnings.length||report.timing.length||report.unsupported.length){
+          if(!confirm(report.summary+'\n\n'+diagnosticText(report)+'\n\nهل تريد الاستيراد مع التقويم الآمن؟'))return;
+        }
+        return original(data);
+      };
+      Project.load.__pfProduction=true;
+    }
+    if(typeof applyTemplate==='function'&&!applyTemplate.__pfProduction){
+      const originalTemplate=applyTemplate;
+      applyTemplate=function(name){
+        const result=originalTemplate.apply(null,arguments);
+        markTemplateSlots();installSlotBrowser();Render.all();return result;
+      };
+      applyTemplate.__pfProduction=true;
+    }
+  }
+  function installSlotBrowser(){
+    const box=$('#assetList');if(!box)return;
+    const old=box.querySelector('.pf-slot-browser');if(old)old.remove();
+    const slots=[];
+    (State.project.elements||[]).forEach(el=>{
+      if(el.aiSlot||el.assetSlot||el.slot)slots.push(el);
+    });
+    if(!slots.length)return;
+    const node=document.createElement('div');
+    node.className='notice pf-slot-browser';
+    node.innerHTML='<b>خانات الأصول القابلة للاستبدال</b><br>'+
+      slots.map(el=>'<div class="row" style="margin:5px 0"><span class="muted" style="flex:1">'+esc(el.aiSlot||el.assetSlot||el.slot)+'</span>'+
+      '<button class="mini" data-slot-file="'+attr(el.aiSlot||el.assetSlot||el.slot)+'">استبدال صورة</button></div>').join('');
+    box.appendChild(node);
+    node.querySelectorAll('[data-slot-file]').forEach(btn=>{
+      btn.onclick=()=>{
+        const input=document.createElement('input');input.type='file';input.accept='image/*';
+        input.onchange=e=>{
+          const f=e.target.files&&e.target.files[0];if(!f)return;
+          const reader=new FileReader();reader.onload=()=>replaceAssetSlot(btn.dataset.slotFile,String(reader.result),f.name);reader.readAsDataURL(f);
+        };
+        input.click();
+      };
+    });
+  }
+  function cancelExport(){
+    window.PFProduction.cancelExportRequested=true;
+    if(typeof Exporter==='object'&&Exporter.status)Exporter.status('تم طلب الإلغاء؛ سينتهي المشغل بعد الإطار الحالي.');
+  }
+  function installTimelineTracks(){
+    if(typeof Timeline==='undefined'||!Timeline.render||Timeline._pfProduction)return;
+    const original=Timeline.render.bind(Timeline);
+    Timeline.render=function(){
+      original();
+      const p=State.project;if(!p)return;
+      const names=$('#tlNames'),tracks=$('#tlTracks');if(!names||!tracks)return;
+      if(p.scene3d){
+        const name=document.createElement('div');name.className='tl-name active';name.textContent='مشهد 3D';
+        names.appendChild(name);
+        const row=document.createElement('div');row.className='tl-row active';
+        row.innerHTML='<div class="tl-bar" style="left:0;width:100%"><span style="position:absolute;inset-inline-start:6px;font-size:10px">كاميرا / أضواء / نماذج</span></div>';
+        tracks.appendChild(row);
+        if(p.scene3d.camera&&Array.isArray(p.scene3d.camera.points)&&p.scene3d.camera.points.length){
+          const rowCam=document.createElement('div');rowCam.className='tl-row';
+          let kfs=p.scene3d.camera.points.map(pt=>{
+            const t=clamp(+pt.t||0,0,1)*100;
+            return '<div class="kf" title="'+esc(pt.name||'مفتاح كاميرا')+'" style="left:'+t+'%"></div>';
+          }).join('');
+          rowCam.innerHTML='<div class="tl-bar" style="left:0;width:100%;background:#7b61ff">'+kfs+'</div>';
+          const camName=document.createElement('div');camName.className='tl-name';camName.textContent='حركة الكاميرا';
+          names.appendChild(camName);tracks.appendChild(rowCam);
+        }
+      }
+    };
+    Timeline._pfProduction=true;
+  }
+  function patchAICode(){
+    if(typeof applyAICode==='function'&&!applyAICode.__pfProduction){
+      const original=applyAICode;
+      applyAICode=function(){
+        const ta=$('#aiCode');const s=String(ta&&ta.value||'').trim();
+        if(/^\s*[\[{]/.test(s)){
+          try{
+            const obj=JSON.parse(s);
+            const operations=Array.isArray(obj)?obj:(obj.operations||obj.patch);
+            if(Array.isArray(operations)){
+              const report=validateProject({duration:State.project.duration,width:State.project.width,height:State.project.height,elements:State.project.elements});
+              if(report.errors.length){toast(report.summary);return;}
+              const count=applyPatch({operations});toast('تم تطبيق '+count+' عملية تعديل آمنة');
+              return;
+            }
+          }catch(e){
+            /* Let the existing parser return the specific JSON/SVG diagnostic. */
+          }
+        }
+        return original.apply(null,arguments);
+      };
+      applyAICode.__pfProduction=true;
+    }
+  }
+  window.PFProduction={validateProject,diagnosticText,applyPatch,replaceAssetSlot,markTemplateSlots,installSlotBrowser,cancelExport,cancelExportRequested:false};
+  document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{
+    try{patchImportFlows();markTemplateSlots();installSlotBrowser();installTimelineTracks();patchAICode();}catch(e){console.warn('PFProduction init',e);}
+  },100));
+  console.info('[PFProduction] Import diagnostics, safe patches and replaceable template slots ready.');
+})();
+</script>
+
+<script id="pf697-product-builder-runtime">
+(function(){
+  'use strict';
+  var FACE_ORDER=['front','right','back','left','top','bottom'];
+  var FACE_LABELS={front:'الأمام',right:'الجانب الأيمن',back:'الخلف',left:'الجانب الأيسر',top:'الأعلى',bottom:'الأسفل'};
+  var STYLE_LABELS={standard:'عرض المنتج',exploded:'تفكيك الأجزاء 3D Exploded',holographic:'هولوغرام Holographic FX',hybrid:'تركيب هجين 2D + 3D',isometric:'منظور أيزومتري Orthographic'};
+  function productId(){return 'product-'+Math.random().toString(36).slice(2,11);}
+  function currentScene(){return PF68.ensureScene();}
+  function readData(file){
+    return new Promise(function(resolve,reject){
+      var r=new FileReader();
+      r.onload=function(){
+        var img=new Image();
+        img.onload=function(){
+          var max=1600,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+          if(scale===1){resolve({name:file.name,src:String(r.result||'')});return;}
+          var canvas=document.createElement('canvas');
+          canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+          var ctx=canvas.getContext('2d');
+          if(!ctx){reject(new Error('تعذر تجهيز صورة المنتج: '+file.name));return;}
+          ctx.drawImage(img,0,0,canvas.width,canvas.height);
+          var mime=file.type==='image/png'?'image/png':'image/jpeg';
+          resolve({name:file.name,src:canvas.toDataURL(mime,mime==='image/jpeg'?.86:undefined)});
+        };
+        img.onerror=function(){reject(new Error('صيغة الصورة غير مدعومة: '+file.name));};
+        img.src=String(r.result||'');
+      };
+      r.onerror=function(){reject(new Error('تعذرت قراءة الملف: '+file.name));};
+      r.readAsDataURL(file);
+    });
+  }
+  function faceForName(name){
+    var n=String(name||'').toLowerCase();
+    if(/front|face|frontview|امام|أمام|واجهة/.test(n))return 'front';
+    if(/right|يمين|يمن/.test(n))return 'right';
+    if(/back|rear|خلف|ظهر/.test(n))return 'back';
+    if(/left|يسار/.test(n))return 'left';
+    if(/top|up|علو|اعلى|أعلى|فوق/.test(n))return 'top';
+    if(/bottom|down|اسفل|أسفل|تحت|قاعدة/.test(n))return 'bottom';
+    return '';
+  }
+  function addImages(files){
+    if(!files.length){toast('اختر صورة واحدة على الأقل.');return;}
+    var totalBytes=files.reduce(function(total,file){return total+file.size;},0);
+    if(totalBytes>120*1024*1024){toast('إجمالي الصور أكبر من 120MB. اختر مجموعة أصغر لتجنب نفاد ذاكرة المتصفح.');return;}
+    var s=currentScene(),remaining=100-(s.objects||[]).length;
+    if(remaining<1){toast('وصل المشهد إلى حد 100 عنصر 3D. احذف عناصر قبل إضافة الصور.');return;}
+    if(files.length>remaining+5){toast('العدد يتجاوز سعة المشهد الحالية. يمكن إضافة '+(remaining+5)+' صورة كحد أقصى الآن.');return;}
+    Promise.all(files.map(readData)).then(function(images){
+      var box=images.length?{
+        id:productId(),name:String(($('#pf697-product-name')&&$('#pf697-product-name').value)||'المنتج المركب').slice(0,60),
+        type:'imageBox',x:0,y:0,z:-4,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1,
+        width:2.1,height:2.8,depth:0.72,color:'#dbe8f0',visible:true,faces:{}
+      }:null;
+      var used=new Set(),extras=[];
+      images.forEach(function(img){
+        var face=faceForName(img.name);
+        if(face&&!box.faces[face]){box.faces[face]=img.src;used.add(img);return;}
+      });
+      images.forEach(function(img){
+        if(used.has(img))return;
+        var face=FACE_ORDER.find(function(k){return !box.faces[k];});
+        if(face){box.faces[face]=img.src;used.add(img);}
+        else extras.push(img);
+      });
+      if((s.objects||[]).length+1+extras.length>100){
+        toast('لا يمكن إضافة كل الصور: حد المشهد 100 عنصر ثلاثي الأبعاد. قلّل عدد الصور أو احذف عناصر.');
+        return;
+      }
+      History.snap(true);
+      s.objects.push(box);
+      var radius=2.35,total=extras.length;
+      extras.forEach(function(img,i){
+        var angle=(Math.PI*2*i/Math.max(1,total))-Math.PI/2;
+        var z=-4;
+        s.objects.push({
+          id:productId(),name:img.name,type:'imagePlane',
+          x:Math.cos(angle)*radius,y:0.15+0.22*Math.sin(i*1.7),z:z+Math.sin(angle)*radius,
+          rx:0,ry:-angle*180/Math.PI,rz:0,sx:1,sy:1,sz:1,
+          width:.78,height:1.05,depth:.1,color:'#ffffff',visible:true,imgSrc:img.src,
+          fx:s.productionStyle==='holographic'?'glow':'none',fxColor:'#26b5dc'
+        });
+      });
+      s.template='podium';s.house=null;s.snowCount=0;s.hideBuiltInProduct=true;
+      s.productionStyle=(($('#pf697-style')&&$('#pf697-style').value)||'hybrid');
+      s.points=[
+        {id:productId(),name:'زاوية واسعة',t:0,x:4,y:3,z:4.5},
+        {id:productId(),name:'اقتراب المنتج',t:.55,x:2.2,y:2.2,z:2.6},
+        {id:productId(),name:'واجهة المنتج',t:1,x:0,y:1.8,z:1.5}
+      ];
+      s.looks=[
+        {t:0,x:0,y:1.4,z:-4},
+        {t:.5,x:0,y:1.4,z:-4},
+        {t:1,x:0,y:1.4,z:-4}
+      ];
+      if(window.PF69ProductSelect)window.PF69ProductSelect(box.id);
+      if(window.PF69ProductCommit)window.PF69ProductCommit(true);
+      State.time=0;
+      if(!PF68.enabled)PF68.enable(true);
+      if($('#pf68-tpl'))$('#pf68-tpl').value='podium';
+      if($('#pf697-upload-summary'))$('#pf697-upload-summary').textContent=
+        images.length+' صورة: '+Object.keys(box.faces).length+' وجهًا للصندوق'+(extras.length?' + '+extras.length+' لوحة صور إضافية حول المنتج':'');
+      toast('أُنشئ مجسم المنتج من '+images.length+' صورة وأُضيف للمشهد 3D.');
+    }).catch(function(e){console.error(e);toast(e.message||'تعذر استيراد صور المنتج.');});
+  }
+  function setStyle(style){
+    var s=currentScene();
+    if(STYLE_LABELS[style]==null)return;
+    History.snap(true);s.productionStyle=style;
+    if(style==='isometric')s.template='podium';
+    if($('#pf68-tpl'))$('#pf68-tpl').value=s.template;
+    if(PF68.enabled)PF68.build();else PF68.enable(true);
+    Autosave.schedule();
+    $('#pf697-style-status').textContent='النمط النشط: '+STYLE_LABELS[style]+'.';
+    toast('تم تفعيل نمط '+STYLE_LABELS[style]);
+    return s;
+  }
+  function installUI(){
+    var pane=$('#tab-3d');if(!pane||$('#pf697-product-builder'))return;
+    var card=document.createElement('section');
+    card.className='pf69-card';card.id='pf697-product-builder';
+    card.innerHTML=
+      '<div class="insp-title">منشئ مجسم المنتج من الصور</div>'+
+      '<div class="notice">ارفع صور المنتج من زوايا مختلفة. تُوزّع أول 6 صور على الأمام واليمين والخلف واليسار والأعلى والأسفل؛ الأسماء مثل front/right/back/left/top/bottom (أو أمام/يمين/خلف/يسار/أعلى/أسفل) تحدد الوجه تلقائيًا. كل صورة إضافية تصبح لوحة 3D حول المجسم. الناتج صندوق 3D مكسو بالصور، وليس إعادة بناء هندسيًا تلقائيًا لشكل المنتج من الصور (photogrammetry). يقبل المشهد حتى 100 عنصر.</div>'+
+      '<label class="field"><span>اسم المنتج</span><input id="pf697-product-name" type="text" value="المنتج المركب"></label>'+
+      '<label class="field"><span>صور المنتج — اختر أي عدد من الصور</span><input id="pf697-product-files" type="file" accept="image/*" multiple></label>'+
+      '<div class="grid2"><button id="pf697-build-product" class="primary" type="button">إنشاء مجسم من الصور</button><button id="pf697-add-2d" type="button">إضافة طبقات 2D المحددة</button></div>'+
+      '<label class="field"><span>أسلوب المشهد</span><select id="pf697-style">'+
+      Object.keys(STYLE_LABELS).filter(function(k){return k!=='standard';}).map(function(k){return '<option value="'+k+'">'+STYLE_LABELS[k]+'</option>';}).join('')+
+      '</select></label>'+
+      '<div id="pf697-style-status" class="muted">تتضمن الأنماط تفكيكًا متحركًا، هولوغرامًا، تركيب 2D/3D، ومنظورًا متوازيًا أيزومتريًا.</div>'+
+      '<div id="pf697-upload-summary" class="muted">لم تُضف صور منتج بعد.</div>';
+    pane.insertBefore(card,pane.firstChild);
+    var files=$('#pf697-product-files');
+    $('#pf697-build-product').addEventListener('click',function(){
+      var selected=Array.prototype.slice.call(files.files||[]);
+      addImages(selected);
+    });
+    $('#pf697-style').addEventListener('change',function(){setStyle(this.value);});
+    $('#pf697-add-2d').addEventListener('click',function(){
+      setStyle('hybrid');
+      if(typeof window.PF69AddFrom2D==='function')window.PF69AddFrom2D();
+      else toast('اختر طبقات 2D ثم أعد المحاولة.');
+    });
+    var s=currentScene();$('#pf697-style').value=s.productionStyle==='standard'?'hybrid':s.productionStyle;
+    $('#pf697-style-status').textContent='النمط الحالي: '+STYLE_LABELS[s.productionStyle||'standard']+'.';
+  }
+  function curve(points){
+    return new THREE.CatmullRomCurve3(points,false,'catmullrom',0.35);
+  }
+  function syncIsometricCamera(){
+    if(!PF68.renderer||typeof THREE==='undefined')return;
+    var p=State.project,s=currentScene(),aspect=p.width/p.height;
+    var target=new THREE.Vector3(0,1,-3.5);
+    if(!PF68.camera||!PF68.camera.isOrthographicCamera){
+      PF68.camera=new THREE.OrthographicCamera(-4.4*aspect,4.4*aspect,4.4,-4.4,.08,140);
+    }else{
+      PF68.camera.left=-4.4*aspect;PF68.camera.right=4.4*aspect;
+      PF68.camera.top=4.4;PF68.camera.bottom=-4.4;PF68.camera.updateProjectionMatrix();
+    }
+    var pos=target.clone().add(new THREE.Vector3(6.2,6.2,6.2));
+    PF68.pathCurve=curve([pos,pos.clone()]);
+    PF68.lookCurve=curve([target,target.clone()]);
+  }
+  function install3DStyleHooks(){
+    if(PF68.__pf697ProductHooks)return;
+    var build=PF68.buildNow.bind(PF68);
+    PF68.buildNow=function(s){
+      var r=build(s);
+      if(s.productionStyle==='holographic'&&this.scene&&this.anim){
+        (this.anim.editables||[]).forEach(function(en){
+          if(!en.obj||!en.obj.userData.pf69ImageBox)return;
+          var box=en.obj.children.find(function(c){return c.userData&&c.userData.pf69ImageBox;});
+          if(!box)return;
+          box.userData.pf697Faces=box.children.map(function(f){return {object:f,position:f.position.clone(),quaternion:f.quaternion.clone()};});
+          var product=en.obj.children.find(function(c){return c.userData&&c.userData.pf69ImageBox;});
+          if(!product)return;
+          var dims=product.userData.pf69Object||{};
+          var edges=new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(dims.width||2.1,dims.height||2.8,dims.depth||.72)),
+            new THREE.LineBasicMaterial({color:0x48eaff,transparent:true,opacity:.9})
+          );
+          edges.position.y=(dims.height||2.8)/2;
+          edges.userData.pf697HoloEdge=true;en.obj.add(edges);
+          box.children.forEach(function(face){
+            if(face.material){face.material.transparent=true;face.material.opacity=.72;face.material.side=THREE.DoubleSide;face.material.needsUpdate=true;}
+          });
+        });
+      }
+      return r;
+    };
+    var oldRender=PF68.renderAt.bind(PF68);
+    PF68.renderAt=function(t){
+      var style=currentScene().productionStyle;
+      if(style==='isometric')syncIsometricCamera();
+      else if(this.camera&&this.camera.isOrthographicCamera){
+        this.camera=new THREE.PerspectiveCamera(currentScene().fov,State.project.width/State.project.height,.08,140);
+        this.pathCurve=curve(currentScene().points.map(function(p){return new THREE.Vector3(p.x,p.y,p.z);}));
+        this.lookCurve=curve(currentScene().looks.map(function(p){return new THREE.Vector3(p.x,p.y,p.z);}));
+      }
+      var result=oldRender(t);
+      var a=this.anim;
+      if(a&&a.editables&&style==='exploded'){
+        a.editables.forEach(function(en){
+          var box=en.obj&&en.obj.children&&en.obj.children.find(function(c){return c.userData&&c.userData.pf69ImageBox;});
+          if(!box)return;
+          if(!box.userData.pf697Faces)box.userData.pf697Faces=box.children.map(function(f){return {object:f,position:f.position.clone()};});
+          var amount=.82*(.5-.5*Math.cos(Math.max(0,t)*1.15));
+          box.userData.pf697Faces.forEach(function(rec){
+            var pos=rec.position;
+            var len=Math.hypot(pos.x,pos.y,pos.z)||1;
+            rec.object.position.set(pos.x+pos.x/len*amount,pos.y+pos.y/len*amount,pos.z+pos.z/len*amount);
+          });
+        });
+        this.renderer.render(this.scene,this.camera);
+      }
+      if(a&&a.editables&&style==='holographic'){
+        a.editables.forEach(function(en){
+          var edge=en.obj&&en.obj.children&&en.obj.children.find(function(c){return c.userData&&c.userData.pf697HoloEdge;});
+          if(edge){edge.rotation.y=t*.18;edge.material.opacity=.68+.24*Math.sin(t*3);}
+        });
+        this.renderer.render(this.scene,this.camera);
+      }
+      return result;
+    };
+    PF68.__pf697ProductHooks=true;
+  }
+  window.PFProductBuilder={addImages:addImages,setStyle:setStyle,styles:STYLE_LABELS};
+  function boot(){
+    var tries=0,iv=setInterval(function(){
+      tries++;
+      if(typeof PF68!=='undefined'&&$('#tab-3d')){
+        clearInterval(iv);
+        try{installUI();install3DStyleHooks();}catch(e){console.error('Product builder initialization failed',e);toast('تعذر تهيئة منشئ المنتج: '+e.message);}
+      }else if(tries>100)clearInterval(iv);
+    },100);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);
+  else boot();
 })();
 </script>
 
