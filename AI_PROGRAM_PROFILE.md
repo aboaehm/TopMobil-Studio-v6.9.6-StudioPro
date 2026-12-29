@@ -4,6 +4,12 @@
 
 TopMobile Studio is a browser-based 2D/3D motion editor. An external AI may generate project JSON and the studio imports it as editable elements, scenes, SVG, effects, or 3D objects. The browser is the final renderer and exporter.
 
+## Cost and media boundaries
+
+- Importing and rendering project JSON is local and does not require a paid AI API.
+- The editor does not promise local generation of photorealistic images, video footage, or cloned speech. Image/video assets can be uploaded by the user; browser text-to-speech is device-dependent.
+- An AI-authored project remains editable after import. Generated references and missing-image placeholders are not substitutes for actual media files.
+
 ## Supported project formats
 
 - 2D canvas: text, shapes, images, SVG-derived elements, and effects.
