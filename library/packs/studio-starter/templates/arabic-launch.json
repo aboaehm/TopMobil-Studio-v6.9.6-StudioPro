@@ -1,0 +1,132 @@
+{
+  "name": "افتتاحية إطلاق عربية",
+  "width": 540,
+  "height": 960,
+  "duration": 6,
+  "bg": {
+    "type": "gradient",
+    "c1": "#07152B",
+    "c2": "#0B4770",
+    "accent": "#55D8F2",
+    "angle": 135,
+    "animate": true
+  },
+  "elements": [
+    {
+      "type": "fx",
+      "name": "حلقات ضوئية",
+      "fx": "rings",
+      "x": 0,
+      "y": 0,
+      "w": 540,
+      "h": 960,
+      "start": 0,
+      "duration": 6,
+      "color": "#55D8F2",
+      "color2": "#087FBD",
+      "intensity": 0.32,
+      "speed": 0.45,
+      "count": 16
+    },
+    {
+      "type": "shape",
+      "name": "خط التمييز",
+      "shape": "pill",
+      "x": 184,
+      "y": 350,
+      "w": 172,
+      "h": 8,
+      "radius": 4,
+      "color": "#55D8F2",
+      "opacity": 0.9,
+      "start": 0.45,
+      "duration": 4.7,
+      "motion": {
+        "in": {"type": "slideRight", "duration": 0.55, "easing": "easeOut"},
+        "out": {"type": "fade", "duration": 0.35, "easing": "easeIn"}
+      }
+    },
+    {
+      "type": "text",
+      "name": "العنوان الرئيسي",
+      "text": "فكرتك، بصورة جديدة",
+      "x": 38,
+      "y": 385,
+      "w": 464,
+      "h": 110,
+      "fontSize": 47,
+      "fontWeight": "800",
+      "fontFamily": "Tahoma, Arial, sans-serif",
+      "color": "#FFFFFF",
+      "align": "center",
+      "direction": "rtl",
+      "lineHeight": 1.2,
+      "start": 0.65,
+      "duration": 4.45,
+      "motion": {
+        "in": {"type": "rise", "duration": 0.75, "easing": "backOut"},
+        "out": {"type": "fade", "duration": 0.45, "easing": "easeIn"}
+      },
+      "kf": [
+        {"t": 2.4, "dx": 0, "dy": -7, "scale": 1.025, "rot": 0, "opacity": 1, "sx": 1, "ease": "easeInOut"}
+      ]
+    },
+    {
+      "type": "text",
+      "name": "العنوان المساند",
+      "text": "مشاهد مترابطة. حركة واضحة. تحكم كامل.",
+      "x": 55,
+      "y": 505,
+      "w": 430,
+      "h": 62,
+      "fontSize": 20,
+      "fontWeight": "500",
+      "color": "#D8F4FF",
+      "align": "center",
+      "direction": "rtl",
+      "start": 1.1,
+      "duration": 3.9,
+      "motion": {
+        "in": {"type": "fade", "duration": 0.8, "easing": "easeOut"},
+        "out": {"type": "fade", "duration": 0.45, "easing": "easeIn"}
+      }
+    },
+    {
+      "type": "shape",
+      "name": "شارة النهاية",
+      "shape": "pill",
+      "x": 197,
+      "y": 610,
+      "w": 146,
+      "h": 42,
+      "radius": 21,
+      "color": "#EAF8FF",
+      "start": 1.35,
+      "duration": 3.55,
+      "motion": {
+        "in": {"type": "zoomIn", "duration": 0.55, "easing": "backOut"},
+        "out": {"type": "fade", "duration": 0.4, "easing": "easeIn"}
+      }
+    },
+    {
+      "type": "text",
+      "name": "نص الشارة",
+      "text": "جاهز للتطوير",
+      "x": 205,
+      "y": 620,
+      "w": 130,
+      "h": 26,
+      "fontSize": 16,
+      "fontWeight": "700",
+      "color": "#092B55",
+      "align": "center",
+      "direction": "rtl",
+      "start": 1.5,
+      "duration": 3.35,
+      "motion": {
+        "in": {"type": "fade", "duration": 0.35, "easing": "easeOut"},
+        "out": {"type": "fade", "duration": 0.4, "easing": "easeIn"}
+      }
+    }
+  ]
+}

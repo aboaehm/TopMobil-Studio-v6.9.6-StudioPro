@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "studio-starter",
+  "name": "بداية موشن احترافية",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "description": "قالب افتتاح عربي داكن بعناصر نصية وأشكال ومؤثرات أصلية قابلة للتحرير.",
+  "resources": [],
+  "templates": [
+    {
+      "id": "arabic-launch",
+      "name": "افتتاحية إطلاق عربية",
+      "description": "خلفية تقنية، عنوان رئيسي، عنوان فرعي ومؤثر حلقات متحرك.",
+      "path": "templates/arabic-launch.json"
+    }
+  ]
+}

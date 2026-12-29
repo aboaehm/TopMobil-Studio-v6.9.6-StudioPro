@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "packages": [
+    {
+      "id": "studio-starter",
+      "name": "بداية موشن احترافية",
+      "description": "تركيب عربي داكن قابل للتحرير بالكامل، دون صور مضمّنة.",
+      "manifest": "packs/studio-starter/manifest.json"
+    }
+  ]
+}
